@@ -71,8 +71,9 @@ button{font:inherit;font-weight:700;border:0;cursor:pointer;color:#f4f3ee}
 #bz.open:active,#bz.sent{transform:translateY(8px)}
 #bz.won{background:#2fbf71;color:#04210f;box-shadow:0 12px 0 #17683c}
 #msg{font-size:22px;color:#f4f3ee;min-height:60px}
-#sw{background:none;color:#a9aed0;padding:12px;text-decoration:underline;font-weight:400}
-input{font:inherit;font-size:26px;padding:14px;border-radius:12px;border:0;text-align:center;width:220px;text-transform:uppercase}
+#list{width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
+.lnk{background:none;color:#a9aed0;padding:12px;text-decoration:underline;font-weight:400}
+input{font:inherit;font-size:26px;padding:14px;border-radius:12px;border:0;text-align:center;width:100%;max-width:420px}
 .gold{background:#f5c451;color:#1b1400;padding:16px 30px;border-radius:12px}
 </style>
 </head><body>
@@ -2397,6 +2398,7 @@ var qrcode = function() {
 <script>
 /* Live-forbindelse: to offentlige MQTT-servere samtidig, så den ene kan falde ud */
 const BROKERS=window.TEST_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const ROOM='tmu-nytaar-2026';
 function connectNet(room,subs,onMsg,onStatus){
  const base='tmuquiz26/'+room+'/',seen=new Set();
  const cs=BROKERS.map(u=>{const c=mqtt.connect(u,{reconnectPeriod:3000,connectTimeout:8000,keepalive:20,clientId:'tmu'+Math.random().toString(36).slice(2,12)});
@@ -2457,6 +2459,8 @@ const A={
  skip(){halt();S.done[R.c+'-'+R.q]={who:null,p:0};R.closed=true;R.reveal=true;R.buzzed=false;save();render()},
  undo(){const k=R.c+'-'+R.q,d=S.done[k];if(d&&d.who!==null){S.players[d.who].score-=d.p;S.turn=d.prev??null}delete S.done[k];save();A.open(k)},
  next(){A.go(Object.keys(S.done).length>=24?'final':'board')},
+ take(){takeOver()},
+ home(){location.hash=''},
  roll(){if(rolling)return;rolling=true;const n=S.players.length,win=Math.random()*n|0,steps=n*Math.ceil(24/n)+win;let k=0;render();const step=()=>{const el=document.getElementById('roll');if(!el){rolling=false;return}el.textContent=S.players[k%n].name;beep(500+(k%n)*70,.05,'square',.12);if(k++<steps)setTimeout(step,45+Math.pow(k/steps,3)*380);else{rolling=false;S.turn=win;save();sndOk();render()}};step()},
  seturl(){S.url=document.getElementById('url').value.trim();save();render()},
  adj(v){const [i,d]=v.split(':').map(Number);S.players[i].score+=d;save();render()},
@@ -2468,20 +2472,28 @@ const A={
 let rolling=false;
 const btn=(act,label,arg='',cls='',off=false)=>`<button class="${cls}" data-a="${act}" data-v="${arg}"${off?' disabled':''}>${label}</button>`;
 const ranked=()=>S.players.map((p,i)=>({...p,i})).sort((a,b)=>b.score-a.score);
-const bar=()=>`<div class="row center" style="margin-top:20px">${btn('sound',S.sound?'🔊 Lyd til':'🔇 Lyd fra')}${btn('full','⛶ Fuld skærm')}${S.view!=='setup'?btn('go','👥 Deltagere','setup')+btn('reset','↺ Nulstil'):''}</div>`;
+const bar=()=>`<div class="row center" style="margin-top:20px">${btn('sound',S.sound?'🔊 Lyd til':'🔇 Lyd fra')}${btn('full','⛶ Fuld skærm')}${S.view==='setup'&&/^http/.test(location.protocol)?btn('home','← Tilbage til forsiden'):''}${S.view!=='setup'?btn('go','👥 Deltagere','setup')+btn('reset','↺ Nulstil'):''}</div>`;
 const scores=()=>ranked().map(p=>`<div class="score"><span>${esc(p.name)}</span>${btn('adj','−10',p.i+':-10')}${btn('adj','+10',p.i+':10')}<b>${p.score}</b></div>`).join('');
 
 const turnBox=()=>`<div class="card" style="text-align:center">${rolling?'<p>🎲 Hvem starter?</p><div class="winner" id="roll">…</div>':S.turn===null?'<p style="margin-bottom:12px">Hvem vælger det allerførste spørgsmål?</p>'+btn('roll','🎲 Rul og find ud af det','','gold big'):`<div style="font-size:26px">👉 <b style="color:var(--gold)">${esc(S.players[S.turn].name)}</b> vælger ${Object.keys(S.done).length?'næste':'det første'} spørgsmål</div>`}</div>`;
-const link=()=>S.url.replace(/#.*$/,'')+'#'+S.room;
+const link=()=>S.url.replace(/#.*$/,'')+'#deltager';
 function qr(){try{const q=qrcode(0,'M');q.addData(link());q.make();return q.createSvgTag({cellSize:4,margin:12,scalable:true})}catch(e){return''}}
-const linkBox=()=>`<div class="card"><h2 style="margin-top:0">📱 Buzzer på telefonen</h2><div class="row"><div class="qr">${qr()}</div><div style="flex:1;min-width:240px"><p>Scan koden, eller åbn linket, og vælg dit navn:</p><p style="margin:10px 0;overflow-wrap:anywhere"><b style="color:var(--gold);font-size:20px;user-select:all">${esc(link())}</b></p><p id="net"></p></div></div></div>`;
+const linkBox=()=>`<div class="card"><h2 style="margin-top:0">📱 Buzzer på telefonen</h2><div class="row"><div class="qr">${qr()}</div><div style="flex:1;min-width:240px"><p>Scan koden, eller åbn linket. Skriv jeres holdnavn, så kommer I selv på listen. Flere telefoner kan være på samme hold.</p><p style="margin:10px 0;overflow-wrap:anywhere"><b style="color:var(--gold);font-size:20px;user-select:all">${esc(link())}</b></p><p id="net"></p></div></div></div>`;
 /* ---------- telefoner ---------- */
-let N=null,netOK=false,seq=Date.now();const phones=new Map();
-const stateMsg=()=>({n:++seq,teams:S.players.map(p=>p.name),open:!!(R&&R.running),round:R&&R.round||'',out:R&&!R.closed?R.out.map(i=>S.players[i].name):[],winner:R&&R.buzzed&&R.who!==null?S.players[R.who].name:null});
+let N=null,netOK=false,seq=0,active=false,pr=0,other=null;let ME;try{ME=JSON.parse(sessionStorage.getItem('tmu-qm'))}catch(e){}if(!ME)ME={id:Math.random().toString(36).slice(2),boot:Date.now()};try{sessionStorage.setItem('tmu-qm',JSON.stringify(ME))}catch(e){}
+seq=Date.now();const phones=new Map();
+const stateMsg=()=>({m:ME.id,boot:ME.boot,pr,n:++seq,teams:S.players.map(p=>p.name),open:!!(R&&R.running),round:R&&R.round||'',out:R&&!R.closed?R.out.map(i=>S.players[i].name):[],winner:R&&R.buzzed&&R.who!==null?S.players[R.who].name:null});
 let lastState='';
-function sync(force){if(!N)return;const m=stateMsg(),k=JSON.stringify({...m,n:0});if(!force&&k===lastState)return;lastState=k;N.send('state',m,true)}
-function paintNet(){const e=document.getElementById('net'),now=Date.now(),c={};phones.forEach((p,id)=>{if(now-p.t>25000)phones.delete(id);else c[p.team]=(c[p.team]||0)+1});if(e)e.textContent=netOK?'🟢 Klar til telefoner':'🔴 Ingen forbindelse – brug mellemrum i stedet';document.querySelectorAll('.ph').forEach(x=>x.textContent=c[x.dataset.t]?' 📱'+(c[x.dataset.t]>1?c[x.dataset.t]:''):'')}
-function onPhone(t,d){const i=S.players.findIndex(p=>p.name===d.team);if(i<0)return;if(t==='hello'){phones.set(String(d.id),{team:d.team,t:Date.now()});paintNet()}
+function sync(force){if(!N||!active)return;const m=stateMsg(),k=JSON.stringify({...m,n:0});if(!force&&k===lastState)return;lastState=k;N.send('state',m)}
+const takeOver=()=>{pr=(other?other.pr:0)+1;active=true;other=null;sync(true);render()};
+function addTeam(raw){const n=String(raw||'').replace(/\s+/g,' ').trim().slice(0,30);if(!n)return;if(!S.players.some(p=>p.name.toLowerCase()===n.toLowerCase())){if(S.players.length>=30)return;S.players.push({name:n,score:0});save();const i=document.getElementById('name'),v=i&&i.value,f=i&&document.activeElement===i;render();const j=document.getElementById('name');if(j&&i){j.value=v;if(f)j.focus()}}sync(true)}
+function paintNet(){const e=document.getElementById('net'),now=Date.now(),c={};phones.forEach((p,id)=>{if(now-p.t>25000)phones.delete(id);else c[p.team]=(c[p.team]||0)+1});if(e)e.textContent=netOK?(active?'🟢 Klar til telefoner':'🟡 Tjekker, om quizzen er åben et andet sted…'):'🔴 Ingen forbindelse – brug mellemrum i stedet';document.querySelectorAll('.ph').forEach(x=>x.textContent=c[x.dataset.t]?' 📱'+(c[x.dataset.t]>1?c[x.dataset.t]:''):'')}
+function onPhone(t,d){
+ if(t==='state'){if(d.m===ME.id)return;const theirs=d.pr>pr||(d.pr===pr&&d.boot<ME.boot);if(!active||theirs){const was=other;active=false;other={pr:d.pr,t:Date.now()};if(!was)render()}else sync(true);return}
+ if(!active)return;
+ if(t==='who'){sync(true);return}
+ if(t==='join'){addTeam(d.name);return}
+ const i=S.players.findIndex(p=>p.name===d.team);if(i<0)return;if(t==='hello'){phones.set(String(d.id),{team:d.team,t:Date.now()});paintNet()}
  else if(t==='buzz'&&R&&R.running&&d.round===R.round&&!R.out.includes(i))buzz(i)}
 
 function render(){
@@ -2520,7 +2532,7 @@ function render(){
   ${r.length>1&&r[0].score===r[1].score?'<p class="sub">Pointlighed i toppen – Game masteren afgør!</p>':''}
   <div class="row center">${btn('go','← Tilbage til quizzen','board')}</div>`;
  }
- app.innerHTML=h+bar();
+ app.innerHTML=(other&&!active?`<div class="card" style="border-color:var(--no)"><div class="row"><span style="flex:1">⚠️ Quizmaster er allerede åben et andet sted, så telefonerne følger den. Her kan du ikke modtage buzz.</span>${btn('take','Styr quizzen herfra')}</div></div>`:'')+h+bar();
  if(S.view==='q')paint(Math.min(MAX,elapsed()));
  paintNet();sync();
 }
@@ -2532,38 +2544,48 @@ function fireworks(){const cv=document.getElementById('fx'),g=cv.getContext('2d'
 
 if(S.view==='q'||(S.view!=='setup'&&!S.players.length))S.view=S.players.length?'board':'setup';
 save();render();
-try{N=connectNet(S.room,['hello','buzz'],onPhone,ok=>{netOK=ok;paintNet();if(ok)sync(true)});setInterval(()=>{paintNet();sync(true)},5000)}catch(e){console.warn(e)}
+try{N=connectNet(ROOM,['hello','buzz','join','who','state'],onPhone,ok=>{netOK=ok;paintNet();if(ok){N.send('who',{});if(active)sync(true);else setTimeout(()=>{if(!active&&!other){active=true;sync(true);paintNet()}},2500)}});setInterval(()=>{if(other&&Date.now()-other.t>16000){other=null;active=true;render()}paintNet();sync(true)},5000)}catch(e){console.warn(e)}
 }
 function buzzer(){
 
 const $=i=>document.getElementById(i),main=$('main');
-let room=location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g,''),st=null,team=null,net=null,sent=null;
-const id=Math.random().toString(36).slice(2,10),KEY='tmu-buzzer-'+room;
-try{team=localStorage.getItem(KEY)}catch(e){}
-function setTeam(t){team=t;try{t?localStorage.setItem(KEY,t):localStorage.removeItem(KEY)}catch(e){}hello();draw()}
-const hello=()=>{if(net&&team)net.send('hello',{id,team})};
+let st=null,stAt=0,team=null,want=null,pend=false,net=null,netOK=false,sent=null,mode='';
+const id=Math.random().toString(36).slice(2,10),KEY='tmu-buzzer-hold';
+try{want=localStorage.getItem(KEY)}catch(e){}
+const clean=t=>String(t).replace(/\s+/g,' ').trim().slice(0,30);
+const find=n=>n&&st?st.teams.find(t=>t.toLowerCase()===n.toLowerCase())||null:null;
+const awake=()=>{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})};
+function hello(){if(!net)return;if(pend&&want)net.send('join',{id,name:want});else if(team)net.send('hello',{id,team});if(!st||Date.now()-stAt>12000)net.send('who',{id})}
+function join(n){n=clean(n);if(!n)return;want=n;try{localStorage.setItem(KEY,n)}catch(e){}pend=true;awake();match();hello();draw()}
+function match(){const f=find(want);if(pend&&f){pend=false;team=f;hello()}else if(team&&!st.teams.includes(team)){team=null}}
+function leave(){team=null;pend=false;draw()}
+const home=()=>{location.hash=''};
 function press(e){e.preventDefault();if(!st||!st.open||st.out.includes(team)||sent===st.round)return;sent=st.round;net.send('buzz',{id,team,round:st.round});if(navigator.vibrate)navigator.vibrate(120);draw()}
-let mode='';
+function teamList(){const l=$('list');if(!l)return;const k=JSON.stringify(st?st.teams:[]);if(l.dataset.k===k)return;l.dataset.k=k;l.textContent='';if(!st||!st.teams.length)return;const p=document.createElement('p');p.textContent='Eller hop med på et hold:';l.append(p);st.teams.forEach(t=>{const b=document.createElement('button');b.className='team';b.textContent=t;b.onclick=()=>join(t);l.append(b)})}
 function draw(){
- if(!room){main.innerHTML='<p>Skriv koden fra skærmen</p><input id="code" maxlength="8" autocomplete="off"><button class="gold" id="go">Deltag</button>';$('go').onclick=()=>{location.hash=$('code').value.trim();location.reload()};return}
- if(!st){main.innerHTML='<p>Venter på quizzen…<br>Er quizzen åben på computeren?</p>';mode='';return}
- if(team&&!st.teams.includes(team))team=null;
- if(!team){mode='';main.innerHTML='<p>Hvem er du?</p>';if(!st.teams.length)main.innerHTML='<p>Game masteren har ikke tilføjet nogen deltagere endnu…</p>';st.teams.forEach(t=>{const b=document.createElement('button');b.className='team';b.textContent=t;b.onclick=()=>{setTeam(t);if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})};main.append(b)});return}
- if(mode!=='bz'){mode='bz';main.innerHTML='<h1 id="tn"></h1><button id="bz">BUZZ</button><p id="msg"></p><button id="sw">Skift hold</button>';$('bz').addEventListener('pointerdown',press);$('sw').onclick=()=>setTeam(null)}
+ const live=st&&Date.now()-stAt<16000;
+ $('net').textContent=!netOK?'🔴 Forbinder…':live?'🟢 Forbundet':'🟡 Venter på Quizmaster…';
+ if(!team){
+  if(mode!=='join'){mode='join';main.innerHTML='<p>Skriv navnet på dit hold</p><input id="tname" maxlength="30" autocomplete="off" placeholder="Holdnavn"><button class="gold" id="go">Deltag</button><p id="jm"></p><div id="list"></div><button class="lnk" id="bk">← Tilbage</button>';
+   $('tname').value=want||'';$('go').onclick=()=>join($('tname').value);$('tname').onkeydown=e=>{if(e.key==='Enter')join($('tname').value)};$('bk').onclick=home}
+  $('jm').textContent=pend?'Tilmelder '+want+' …'+(live?'':' Quizmaster skal have quizzen åben.'):'';
+  teamList();return}
+ if(mode!=='bz'){mode='bz';main.innerHTML='<h1 id="tn"></h1><button id="bz">BUZZ</button><p id="msg"></p><div><button class="lnk" id="bk">← Tilbage</button><button class="lnk" id="sw">Skift hold</button></div>';$('bz').addEventListener('pointerdown',press);$('sw').onclick=leave;$('bk').onclick=home}
  $('tn').textContent=team;
  const out=st.out.includes(team),b=$('bz'),me=st.winner===team;
  b.className=me?'won':st.open&&!out?(sent===st.round?'open sent':'open'):'';
- $('msg').textContent=me?'Du var først – svar nu!':st.winner?st.winner+' buzzede først':out?'Forkert svar – du er ude af dette spørgsmål':st.open?(sent===st.round?'Buzz sendt…':'Tryk så snart du kender svaret!'):'Vent på næste spørgsmål';
+ $('msg').textContent=me?'I var først – svar nu!':st.winner?st.winner+' buzzede først':out?'Forkert svar – I er ude af dette spørgsmål':st.open?(sent===st.round?'Buzz sendt…':'Tryk, så snart I kender svaret!'):'Vent på næste spørgsmål';
 }
 draw();
-if(room){net=connectNet(room,['state'],(t,d)=>{if(t!=='state'||!Array.isArray(d.teams)||(st&&d.n<st.n))return;const won=d.winner===team&&team&&(!st||st.winner!==team);st=d;if(won&&navigator.vibrate)navigator.vibrate([100,60,200]);draw()},ok=>{$('net').textContent=ok?'🟢 Forbundet · kode '+room:'🔴 Forbinder…';if(ok)hello()});setInterval(hello,8000)}
+net=connectNet(ROOM,['state'],(t,d)=>{if(t!=='state'||!Array.isArray(d.teams)||!Array.isArray(d.out))return;if(st&&d.m===st.m&&d.n<=st.n)return;const won=team&&d.winner===team&&(!st||st.winner!==team);st=d;stAt=Date.now();match();if(won&&navigator.vibrate)navigator.vibrate([100,60,200]);draw()},ok=>{netOK=ok;draw();if(ok)hello()});
+setInterval(()=>{hello();draw()},4000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&team&&navigator.wakeLock)navigator.wakeLock.request('screen').catch(()=>{})});
 
 }
 const show=(css,html)=>{const s=document.getElementById(css);if(s)s.media='all';document.body.insertAdjacentHTML('beforeend',html)};
 const H=location.hash.slice(1).toLowerCase();
 if(H==='quizmaster'){show('cssM','<canvas id="fx"></canvas><main id="app"></main>');master()}
-else if(H){show('cssB','<h1>TMU Buzzer</h1><p id="net">Forbinder…</p><div id="main"></div>');if(H==='deltager')history.replaceState(null,'',location.pathname+location.search);buzzer()}
+else if(H){show('cssB','<h1>TMU Buzzer</h1><p id="net">Forbinder…</p><div id="main"></div>');buzzer()}
 else show('','<div id="pick"><h1>TMU &amp; Koner<br>Nytårsquizzen!</h1><p>2026 – året der gik</p><a class="g" href="#deltager">🔔 Deltager<small>Buzzer på telefonen</small></a><a href="#quizmaster">🎤 Quizmaster<small>Styrer quizzen på den store skærm</small></a></div>');
 addEventListener('hashchange',()=>location.reload());
 </script></body></html>
